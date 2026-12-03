@@ -15,7 +15,7 @@
    retires every cache that does not carry the current version. */
 'use strict';
 
-const VER = 'v25.2';
+const VER = 'v25.3';
 const CORE_CACHE = `om-core-${VER}`;
 const RUN_CACHE = `om-run-${VER}`;
 
@@ -95,13 +95,17 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // Supabase / fonts CDN: untouched
 
-  /* page navigations: network-first, cached shell as the offline fall */
+  /* page navigations: network-first, cached shell as the offline fall.
+     Only a successful response is kept as the shell, so a 404 or 500
+     from a bad deploy can never become the offline page. */
   if (req.mode === 'navigate') {
     event.respondWith((async () => {
       try {
         const fresh = await fetch(req);
-        const cache = await caches.open(CORE_CACHE);
-        cache.put('./', fresh.clone()).catch(() => {});
+        if (fresh.ok) {
+          const cache = await caches.open(CORE_CACHE);
+          cache.put('./', fresh.clone()).catch(() => {});
+        }
         return fresh;
       } catch (_) {
         const shell = (await caches.match('./')) || (await caches.match('index.html'));
